@@ -29,6 +29,7 @@ class CashFlowPeriodSerializer(serializers.Serializer):
     fontic = serializers.DecimalField(max_digits=24, decimal_places=6)
     ica = serializers.DecimalField(max_digits=24, decimal_places=6)
     cartera = serializers.DecimalField(max_digits=24, decimal_places=6)
+    charges = serializers.DecimalField(max_digits=24, decimal_places=6)
 
     ebitda = serializers.DecimalField(max_digits=24, decimal_places=6)
     ebitda_ajustado = serializers.DecimalField(max_digits=24, decimal_places=6)
@@ -147,7 +148,7 @@ class TelcoProductInputSerializer(serializers.Serializer):
     capacity_mbps = serializers.DecimalField(
         max_digits=15,
         decimal_places=6,
-        min_value=0.000001
+        min_value=Decimal("0.000001")
     )
     product_type = serializers.CharField()
     product = serializers.CharField()
@@ -181,3 +182,15 @@ class MultiProjectPricingRequestSerializer(serializers.Serializer):
         many=True,
         allow_empty=False
     )
+
+class IndividualDetailedEvaluationSerializer(EvaluationDetailedSerializer):
+    cost_factor = serializers.DecimalField(
+        max_digits=24,
+        decimal_places=12
+    )
+
+class GroupEvaluationSummarySerializer(EvaluationSummarySerializer):
+    products = EvaluationSummarySerializer(many = True)
+
+class GroupEvaluationDetailedSerializer(EvaluationDetailedSerializer):
+    products = IndividualDetailedEvaluationSerializer(many=True)

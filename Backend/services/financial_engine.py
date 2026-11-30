@@ -14,7 +14,8 @@ from Backend.dtos import (
     FinancialCashFlowDTO,
     ProjectEconomicsBuilder,
     ProjectEconomics,
-    GroupEvaluationDTO
+    GroupEvaluationDTO,
+    IndividualEvaluationDTO
 )
 
 class financial_engine:
@@ -119,6 +120,7 @@ class financial_engine:
                     fontic=current_fontic,
                     ica=current_ica,
                     cartera=current_cartera,
+                    charges=current_gmf+current_fontic+current_ica+current_cartera,
 
                     ebitda=ebitda,
                     ebitda_ajustado=ebitda_adjusted,
@@ -172,20 +174,37 @@ class financial_engine:
 
     @staticmethod
     def evaluate_group( project: MultiTelcoProject, variables: FinancialVariables) -> GroupEvaluationDTO:
-        # 1. Evaluación consolidada
-        consolidated = financial_engine.evaluate_project(
-            project,
-            variables
+        consolidated = financial_engine.evaluate_project(project, variables)
+        contract_time = Decimal(project.contract_time)
+        project_total_cost = (
+            consolidated.capex
+            + consolidated.opex_m * contract_time
         )
-        # 2. Evaluaciones individuales
-        individual_results = [
-            financial_engine.evaluate_project(
-                product,
-                variables
+        individual_results: list[IndividualEvaluationDTO] = []
+        for product in project.products:
+            result = financial_engine.evaluate_project( product,variables)
+            product_total_cost = (result.capex + result.opex_m * contract_time)
+            cost_factor = (
+                product_total_cost / project_total_cost
+                if project_total_cost > ZERO
+                else ZERO
             )
-            for product in project.products
-        ]
-        # 3. Construir resultado grupal
+            individual_results.append(
+                IndividualEvaluationDTO(
+                    approved=result.approved,
+                    capex=result.capex,
+                    opex_m=result.opex_m,
+                    monthly_income=result.monthly_income,
+                    vpn=result.vpn,
+                    tir=result.tir,
+                    payback=result.payback,
+                    payback_percent=result.payback_percent,
+                    margin=result.margin,
+                    financial_cashflow=result.financial_cashflow,
+                    cost_factor=cost_factor
+                )
+            )
+
         return GroupEvaluationDTO(
             approved=consolidated.approved,
             capex=consolidated.capex,

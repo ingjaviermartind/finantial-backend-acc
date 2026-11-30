@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from typing import ClassVar
 from decimal import Decimal
+from Backend.utils import ZERO
 
 @dataclass(slots=True)
 class CashFlowPeriodDTO:
@@ -17,6 +18,7 @@ class CashFlowPeriodDTO:
     fontic: Decimal
     ica: Decimal
     cartera: Decimal
+    charges: Decimal
 
     ebitda: Decimal
     ebitda_ajustado: Decimal
@@ -51,7 +53,7 @@ class EvaluationResultDTO:
 @dataclass(slots=True)
 class IndividualEvaluationDTO(EvaluationResultDTO):
     evaluation_type: ClassVar[str] = "individual"
-
+    cost_factor: Decimal = ZERO
 
 @dataclass(slots=True)
 class GroupEvaluationDTO(EvaluationResultDTO):

@@ -14,7 +14,8 @@ from Backend.serializers import (
     EvaluationSummarySerializer, 
     EvaluationDetailedSerializer,
     MultiProjectPricingRequestSerializer,
-    TelcoProductInputSerializer
+    GroupEvaluationSummarySerializer,
+    GroupEvaluationDetailedSerializer
 )
 from Backend.services.pricing_service import PricingService
 from Backend.services.quote_log_service import QuoteLogService
@@ -75,6 +76,31 @@ class PricingViewSet(viewsets.ViewSet):
                     capacity_mbps
                 )
         return recommendation_data
+
+    @classmethod
+    def enrich_group_evaluation(cls, result_data, project):
+        # Capacidad total del proyecto
+        total_capacity = sum(
+            (Decimal(str(product.capacity_mbps)) for product in project.products),
+            ZERO
+        )
+        # Enriquecer resultado consolidado
+        cls.enrich_evaluation_result(
+            result_data,
+            total_capacity
+        )
+        # Enriquecer resultados individuales
+        individual_results = result_data.get("products", [])
+        for individual_result, product in zip(
+            individual_results,
+            project.products
+        ):
+            cls.enrich_evaluation_result(
+                individual_result,
+                product.capacity_mbps
+            )
+
+        return result_data
 
     @action(detail=False, methods=['post'])
     def evaluate(self, request):
@@ -214,8 +240,7 @@ class PricingViewSet(viewsets.ViewSet):
     @action(detail=False, methods=['post'])
     def evaluate_group(self, request):
         serializer = MultiProjectPricingRequestSerializer(data=request.data)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=400)
+        serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         products = [
             TelcoProject(
@@ -224,10 +249,9 @@ class PricingViewSet(viewsets.ViewSet):
                 product_type=item['product_type'],
                 product=item['product'],
                 subsegment=item['subsegment'],
-                sensitivity=item['sensitivity'],
                 price_per_mbps=item.get("price_per_mbps"),
-                initial_capex=0,
-                initial_income=0
+                initial_capex=ZERO,
+                initial_income=ZERO
             )
             for item in data['products']
         ]
@@ -237,20 +261,24 @@ class PricingViewSet(viewsets.ViewSet):
             initial_capex=data['initial_capex'],
             initial_income=data['initial_income']
         )
-        for product in project.products:
-            print({
-                "capacity": product.capacity_mbps,
-                "price_per_mbps": product.price_per_mbps,
-                "sensitivity": product.sensitivity
-            })
         area = request.user.profile.area
         result = PricingService.evaluate_group(
             project,
             area
         )
-        response_data = replace_nan(asdict(result))
-        return Response(
+        response_data = asdict(result)
+        response_data = self.enrich_group_evaluation(
             response_data,
+            project
+        )
+        response_data = replace_nan(response_data)
+        serializer_class = self.get_multi_evaluation_serializer()
+        response_serializer = serializer_class(
+            response_data,
+            context={"request": request}
+        )
+        return Response(
+            response_serializer.data,
             status=status.HTTP_200_OK
         )
 
@@ -264,3 +292,8 @@ class PricingViewSet(viewsets.ViewSet):
         if can_view_detailed_results(self.request.user):
             return EvaluationDetailedSerializer
         return EvaluationSummarySerializer
+
+    def get_multi_evaluation_serializer(self):
+        if can_view_detailed_results(self.request.user):
+            return GroupEvaluationDetailedSerializer
+        return GroupEvaluationSummarySerializer
