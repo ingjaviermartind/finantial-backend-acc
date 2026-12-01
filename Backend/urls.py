@@ -15,6 +15,7 @@ router.register(r'pricing-sites',views.PricingSiteViewSet, basename='pricing-sit
 router.register(r'clients', views.ClientOptionsViewSet, basename='clients')
 router.register(r'service-options', views.ServiceOptionsViewSet, basename='service-options')
 router.register(r'tracker', views.FunnelTrackerViewSet, basename='tracker')
+router.register(r'quotes', views.QuoteViewSet, basename='quote')
 
 urlpatterns = [
     path('', include(router.urls)),

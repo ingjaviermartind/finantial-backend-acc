@@ -129,30 +129,38 @@ class QuoteLog(models.Model):
         max_digits=15,
         decimal_places=6
     )
-
     contract_time = models.PositiveIntegerField()
-
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name='quote_logs'
     )
-
-    created_at = models.DateTimeField(
-        auto_now_add=True
-    )
-
+    created_at = models.DateTimeField(auto_now_add=True)
     suggested_price = models.ForeignKey(
         EvaluationResult,
         on_delete=models.PROTECT,
         related_name='suggested_price_quotes',
     )
-
     floor_price = models.ForeignKey(
         EvaluationResult,
         on_delete=models.CASCADE,
         related_name='floor_price_quotes',
     )
-
+    code = models.CharField(
+        max_length=40,
+        unique=True,
+        editable=False,
+    )
     class Meta:
         ordering = ['-created_at']
+
+class QuoteSequence(models.Model):
+    prefix = models.CharField(
+        max_length=3,
+        primary_key=True
+    )
+    last_number = models.PositiveBigIntegerField(default=0)
+    class Meta:
+        db_table = 'quote_sequences'
+    def __str__(self):
+        return f'{self.prefix}: {self.last_number}'

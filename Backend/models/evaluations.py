@@ -66,17 +66,14 @@ class FinancialCashFlow(models.Model):
         on_delete=models.PROTECT,
         related_name='financial_cashflow'
     )
-
     project_snapshot = models.JSONField(
         default=dict,
         encoder=DjangoJSONEncoder
     )
-
     variables_snapshot = models.JSONField(
         default=dict,
         encoder=DjangoJSONEncoder
     )
-
     periods = models.JSONField(
         default=list,
         encoder=DjangoJSONEncoder
@@ -87,7 +84,6 @@ class FinancialCashFlow(models.Model):
         ordering = ['created_at']
     def __str__(self):
         return f'Flujo de caja - {self.evaluation_id}'
-
     @classmethod
     def from_dto(cls, evaluation, dto):
         return cls(

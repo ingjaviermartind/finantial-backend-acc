@@ -1,6 +1,10 @@
 import django_filters
-from . import models
+from Backend.models import Municipality, ProductCatalog, Subsegment
 from dataclasses import dataclass, field
+from django.contrib.auth import get_user_model
+from Backend.models import QuoteLog, Municipality, Department
+
+User = get_user_model()
 
 class UUIDInFilter(django_filters.BaseInFilter, django_filters.UUIDFilter):
     pass
@@ -8,9 +12,55 @@ class UUIDInFilter(django_filters.BaseInFilter, django_filters.UUIDFilter):
 class MunicipalityFilter(django_filters.FilterSet):
     department = UUIDInFilter(field_name='department_id')
     class Meta:
-        model = models.Municipality
+        model = Municipality
         fields = ['department']
 
+class QuoteFilter(django_filters.FilterSet):
+    code = django_filters.CharFilter(
+        field_name='code',
+        lookup_expr='exact'
+    )
+    date_from = django_filters.DateFilter(
+        field_name='created_at',
+        lookup_expr='date__gte'
+    )
+    date_to = django_filters.DateFilter(
+        field_name='created_at',
+        lookup_expr='date__lte'
+    )
+    municipality = django_filters.ModelChoiceFilter(
+        field_name='municipality',
+        queryset=Municipality.objects.all()
+    )
+    department = django_filters.ModelChoiceFilter(
+        field_name='municipality__department',
+        queryset=Department.objects.all()
+    )
+    created_by = django_filters.ModelChoiceFilter(
+        field_name='created_by',
+        queryset=User.objects.all()
+    )
+    capacity_min = django_filters.NumberFilter(
+        field_name='capacity',
+        lookup_expr='gte'
+    )
+    capacity_max = django_filters.NumberFilter(
+        field_name='capacity',
+        lookup_expr='lte'
+    )
+    product = django_filters.ModelChoiceFilter(
+        field_name='product',
+        queryset=ProductCatalog.objects.all()
+    )
+    subsegment = django_filters.ModelChoiceFilter(
+        field_name='subsegment',
+        queryset=Subsegment.objects.all()
+    )
+
+    class Meta:
+        model = QuoteLog
+        fields = []
+        
 @dataclass
 class PricingSiteFilters:
     period_value: int | None = None
