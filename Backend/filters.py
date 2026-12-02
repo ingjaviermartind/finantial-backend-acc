@@ -2,7 +2,9 @@ import django_filters
 from Backend.models import Municipality, ProductCatalog, Subsegment
 from dataclasses import dataclass, field
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 from Backend.models import QuoteLog, Municipality, Department
+
 
 User = get_user_model()
 
@@ -60,6 +62,20 @@ class QuoteFilter(django_filters.FilterSet):
     class Meta:
         model = QuoteLog
         fields = []
+
+    def filter_queryset(self, queryset):
+        code = self.form.cleaned_data.get('code')
+        # Sin consecutivo, comportamiento normal
+        if not code:
+            return super().filter_queryset(queryset)
+        # Aplicar normalmente todos los filtros
+        filtered_queryset = super().filter_queryset(queryset)
+        # Recuperar las cotizaciones que coinciden exactamente
+        # con el consecutivo, independientemente de los demás filtros
+        code_queryset = queryset.filter(code=code)
+        # Consecutivo OR demás filtros
+        return (filtered_queryset | code_queryset).distinct()
+
         
 @dataclass
 class PricingSiteFilters:
