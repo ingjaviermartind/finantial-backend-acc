@@ -51,7 +51,8 @@ class financial_engine:
 
         for t in range (project.contract_time + 1):
             if t == 0:
-                income = project.initial_income - initial_taxes
+                nrc = project.initial_income
+                income = nrc - initial_taxes
                 current_capex = economics.capex
                 current_opex = ZERO
 
@@ -62,8 +63,10 @@ class financial_engine:
                 current_fontic = initial_fontic
                 current_ica = initial_ica
                 current_cartera = ZERO
+                price = ZERO
 
             else:
+                nrc = ZERO
                 income = evaluated_income
                 current_capex = ZERO
                 current_opex = economics.opex_monthly
@@ -75,7 +78,7 @@ class financial_engine:
                 current_fontic = fontic
                 current_ica = ica
                 current_cartera = cartera
-
+                price = evaluated_income
             ebitda = income - current_opex if t > 0 else ZERO
             ebitda_adjusted = (
                 ebitda
@@ -108,6 +111,8 @@ class financial_engine:
             periods.append(
                 CashFlowPeriodDTO(
                     period=t,
+                    price=price,
+                    nrc=nrc,
                     income=income,
 
                     capex_breakdown=capex_breakdown,

@@ -7,6 +7,8 @@ from Backend.utils import ZERO
 class CashFlowPeriodDTO:
     period: int
     income: Decimal
+    price: Decimal
+    nrc: Decimal
     # Desglose OPEX
     capex_breakdown: dict[str, Decimal]
     opex_breakdown: dict[str, Decimal]
