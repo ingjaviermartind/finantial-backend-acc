@@ -25,19 +25,24 @@ class financial_engine:
             raise ValueError("El tiempo contractual debe ser mayor que cero.")
         economics : ProjectEconomics = ProjectEconomicsBuilder.build(project, variables)
         evaluated_income = economics.monthly_income if monthly_income is None else monthly_income
+        nrc = project.initial_income
+        periodic_opex_breakdown = economics.periodic_opex_breakdown
+        if monthly_income is not None:
+            periodic_opex_breakdown = (
+                project.calculate_periodic_opex_breakdown(
+                    variables,
+                    evaluated_income,
+                    nrc
+                )
+            )
         if evaluated_income < ZERO:
             raise ValueError("El ingreso mensual no puede ser negativo.")
         
-        gmf = variables.gmf * evaluated_income
-        fontic = variables.fontic * evaluated_income
-        ica = variables.ica * evaluated_income
-        cartera = variables.cartera * evaluated_income
+        
 
-        initial_gmf = project.initial_income * variables.gmf
-        initial_fontic = project.initial_income * variables.fontic
-        initial_ica = project.initial_income * variables.ica
-
-        initial_taxes = initial_gmf + initial_fontic + initial_ica
+        # initial_gmf = project.initial_income * variables.gmf
+        # initial_fontic = project.initial_income * variables.fontic
+        # initial_ica = project.initial_income * variables.ica
 
         monthly_wacc = variables.monthly_wacc
 
@@ -48,44 +53,59 @@ class financial_engine:
         payback = None
         total_ebitda = ZERO
         accumulated_fcl = ZERO
-
         for t in range (project.contract_time + 1):
             if t == 0:
-                nrc = project.initial_income
-                income = nrc - initial_taxes
+                # nrc = project.initial_income
+                # income = nrc - initial_taxes
+                nrc = ZERO
+                income = ZERO
                 current_capex = economics.capex
                 current_opex = ZERO
-
                 capex_breakdown = economics.capex_breakdown.copy()
                 opex_breakdown = {}
-
-                current_gmf = initial_gmf
-                current_fontic = initial_fontic
-                current_ica = initial_ica
+                current_opex_without_charges = ZERO
+                # current_gmf = initial_gmf
+                # current_fontic = initial_fontic
+                # current_ica = initial_ica
+                current_gmf = ZERO
+                current_fontic = ZERO
+                current_ica = ZERO
                 current_cartera = ZERO
+                current_charges = (
+                    current_gmf
+                    + current_fontic
+                    + current_ica
+                    + current_cartera
+                )
                 price = ZERO
-
             else:
-                nrc = ZERO
-                income = evaluated_income
+                nrc = project.initial_income if t == 1 else ZERO
+                income = evaluated_income + nrc
                 current_capex = ZERO
-                current_opex = economics.opex_monthly
-
                 capex_breakdown = {}
                 opex_breakdown = economics.opex_breakdown.copy()
+                periodic_opex = periodic_opex_breakdown.get(t, {})
+                opex_breakdown.update(periodic_opex)
+                current_opex_without_charges = sum(opex_breakdown.values(), ZERO)
 
-                current_gmf = gmf
-                current_fontic = fontic
-                current_ica = ica
-                current_cartera = cartera
+                current_fontic = variables.fontic * (evaluated_income + nrc)
+                current_ica = variables.ica * (evaluated_income + nrc)
+                current_cartera = project.get_commission_cartera(variables) * (evaluated_income + nrc)
+
+                current_gmf = variables.gmf * (current_opex_without_charges + current_ica + current_fontic)
+
+                current_charges = (
+                    current_gmf
+                    + current_fontic
+                    + current_ica
+                    + current_cartera
+                )
                 price = evaluated_income
-            ebitda = income - current_opex if t > 0 else ZERO
+            current_opex = current_opex_without_charges + current_charges
+            ebitda = income - current_opex_without_charges if t > 0 else ZERO
             ebitda_adjusted = (
                 ebitda
-                - current_gmf
-                - current_fontic
-                - current_ica
-                - current_cartera
+                - current_charges
             ) if t > 0 else ZERO
 
             fcl = (income if t == 0 else ebitda_adjusted) - current_capex
@@ -119,13 +139,14 @@ class financial_engine:
                     opex_breakdown=opex_breakdown,
 
                     capex=current_capex,
+                    opex_without_charges=current_opex_without_charges,
                     opex=current_opex,
 
                     gmf=current_gmf,
                     fontic=current_fontic,
                     ica=current_ica,
                     cartera=current_cartera,
-                    charges=current_gmf+current_fontic+current_ica+current_cartera,
+                    charges=current_charges,
 
                     ebitda=ebitda,
                     ebitda_ajustado=ebitda_adjusted,

@@ -25,6 +25,8 @@ class PricingRequestSerializer(serializers.Serializer):
         default=0,
     )
 
+    is_direct = serializers.BooleanField()
+
     def validate_price_per_mbps(self, value):
         if value is not None and value <= 0:
             raise serializers.ValidationError(

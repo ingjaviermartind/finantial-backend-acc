@@ -3,6 +3,14 @@ from decimal import Decimal
 
 class CashFlowPeriodSerializer(serializers.Serializer):
     period = serializers.IntegerField()
+    price = serializers.DecimalField(
+        max_digits=24,
+        decimal_places=6
+    )
+    nrc = serializers.DecimalField(
+        max_digits=24,
+        decimal_places=6
+    )
     income = serializers.DecimalField(
         max_digits=24,
         decimal_places=6
@@ -24,6 +32,7 @@ class CashFlowPeriodSerializer(serializers.Serializer):
 
     capex = serializers.DecimalField(max_digits=24, decimal_places=6)
     opex = serializers.DecimalField(max_digits=24, decimal_places=6)
+    opex_without_charges = serializers.DecimalField(max_digits=24, decimal_places=6)
 
     gmf = serializers.DecimalField(max_digits=24, decimal_places=6)
     fontic = serializers.DecimalField(max_digits=24, decimal_places=6)

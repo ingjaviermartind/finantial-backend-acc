@@ -15,6 +15,7 @@ class CashFlowPeriodDTO:
 
     capex : Decimal
     opex: Decimal
+    opex_without_charges : Decimal
 
     gmf: Decimal
     fontic: Decimal

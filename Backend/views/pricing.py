@@ -143,7 +143,8 @@ class PricingViewSet(viewsets.ViewSet):
             initial_capex=data['initial_capex'],
             product_type=product.product_type,
             product=product.product,
-            subsegment=subsegment.name
+            subsegment=subsegment.name,
+            isDirect=data['is_direct']
         )
         area = request.user.profile.area
         result : PricingRecommendation = PricingService.evaluate(
@@ -221,7 +222,8 @@ class PricingViewSet(viewsets.ViewSet):
             initial_capex=data['initial_capex'],
             product_type=product.product_type,
             product=product.product,
-            subsegment=subsegment.name
+            subsegment=subsegment.name,
+            isDirect=data['is_direct']
         )
         area = request.user.profile.area
         result = PricingService.evaluate_price(prj, price_per_mbps, area)

@@ -3,6 +3,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 ZERO = Decimal("0")
 ONE = Decimal("1")
+TWO = Decimal("2")
 HUNDRED = Decimal("100")
 THOUSAND = Decimal("1000")
 CENT = Decimal("0.01")
