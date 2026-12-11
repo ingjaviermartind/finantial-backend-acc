@@ -88,18 +88,20 @@ class financial_engine:
                 opex_breakdown.update(periodic_opex)
                 current_opex_without_charges = sum(opex_breakdown.values(), ZERO)
 
-                current_fontic = variables.fontic * (evaluated_income + nrc)
-                current_ica = variables.ica * (evaluated_income + nrc)
-                current_cartera = project.get_commission_cartera(variables) * (evaluated_income + nrc)
-
-                current_gmf = variables.gmf * (current_opex_without_charges + current_ica + current_fontic)
-
-                current_charges = (
-                    current_gmf
-                    + current_fontic
-                    + current_ica
-                    + current_cartera
+                charges = project.calculate_charges(
+                    variables=variables,
+                    income=evaluated_income,
+                    nrc=nrc,
+                    opex=current_opex_without_charges
                 )
+
+                current_gmf = charges.get("gmf", ZERO)
+                current_fontic = charges.get("fontic", ZERO)
+                current_ica = charges.get("ica", ZERO)
+                current_cartera = charges.get("cartera", ZERO)
+
+                current_charges = sum(charges.values(), ZERO)
+
                 price = evaluated_income
             current_opex = current_opex_without_charges + current_charges
             ebitda = income - current_opex_without_charges if t > 0 else ZERO
@@ -180,8 +182,15 @@ class financial_engine:
             and payback is not None
             and payback_percent <= variables.max_payback
         )
+        project_snapshot = asdict(project)
+        if isinstance(project, MultiTelcoProject):
+            project_snapshot.update({
+                "initial_capex": project.initial_capex,
+                "initial_income": project.initial_income,
+                "capacity_mbps": project.capacity_mbps
+            })
         financial_cashflow = FinancialCashFlowDTO(
-            project_snapshot=asdict(project),
+            project_snapshot=project_snapshot,
             variables_snapshot=asdict(variables),
             periods=periods
         )

@@ -259,9 +259,7 @@ class PricingViewSet(viewsets.ViewSet):
         ]
         project = MultiTelcoProject(
             contract_time=data['contract_time'],
-            products=products,
-            initial_capex=data['initial_capex'],
-            initial_income=data['initial_income']
+            products=products
         )
         area = request.user.profile.area
         result = PricingService.evaluate_group(

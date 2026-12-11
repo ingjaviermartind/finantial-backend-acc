@@ -6,11 +6,9 @@ from Backend.utils import ZERO, ONE, TWO, THOUSAND, to_decimal, thousands
 @dataclass(kw_only=True)
 class Project(ABC):
     contract_time: int
-    initial_income: Decimal = ZERO
-    initial_capex: Decimal = ZERO
 
     @abstractmethod
-    def calculate_capex_breakdown(self,variables) -> dict[str, Decimal]:
+    def calculate_capex_breakdown(self,variables, include_network_capex: bool = True) -> dict[str, Decimal]:
         raise NotImplementedError
 
     @abstractmethod
@@ -21,18 +19,17 @@ class Project(ABC):
     def calculate_monthly_income(self, variables, capex: Decimal, opex: Decimal) -> Decimal:
         raise NotImplementedError
 
-    def calculate_periodic_opex_breakdown(
-        self,
-        variables,
-        monthly_income: Decimal
-    ) -> dict[int, dict[str, Decimal]]:
-        return {}
-
-    def get_commission_cartera (self, variables) -> Decimal:
+    @abstractmethod
+    def calculate_charges(self, variables, income: Decimal, nrc: Decimal, opex: Decimal) -> dict[str, Decimal]:
         raise NotImplementedError
+
+    def calculate_periodic_opex_breakdown(self, variables, monthly_income: Decimal, nrc : Decimal = ZERO) -> dict[int, dict[str, Decimal]]:
+        return {}
 
 @dataclass(kw_only=True)
 class TelcoProject(Project):
+    initial_income: Decimal = ZERO
+    initial_capex: Decimal = ZERO
     capacity_mbps: Decimal
     product_type: str
     product: str
@@ -48,13 +45,15 @@ class TelcoProject(Project):
         self.sensitivity = to_decimal(self.sensitivity)
         self.price_per_mbps = to_decimal(self.price_per_mbps) if self.price_per_mbps is not None else None
 
-    def calculate_capex_breakdown(self, variables):
-        web_capex = (
-            self.capacity_mbps
-            * self.contract_time
-            * variables.trm
-            * variables.web_capex
-        )
+    def calculate_capex_breakdown(self, variables, include_network_capex: bool = True):
+        web_capex = ZERO
+        if include_network_capex and self.initial_capex == ZERO:
+            web_capex = (
+                self.capacity_mbps
+                * self.contract_time
+                * variables.trm
+                * variables.web_capex
+            )
         return {
             "web_capex": web_capex,
             "initial_capex": self.initial_capex,
@@ -122,7 +121,7 @@ class TelcoProject(Project):
         suffix = "dir" if self.isDirect else "age"
         return getattr(variables, f"{prefix}_{suffix}") 
     
-    def calculate_periodic_opex_breakdown(self,variables, monthly_income: Decimal, nrc : Decimal):
+    def calculate_periodic_opex_breakdown(self,variables, monthly_income: Decimal, nrc : Decimal = ZERO):
         fcv = monthly_income * Decimal(self.contract_time)
         commission_factor = self.get_commission_factor(variables)
         commission_total = (fcv + nrc) * commission_factor
@@ -135,23 +134,58 @@ class TelcoProject(Project):
     def get_commission_cartera (self, variables) -> Decimal:
         return variables.cartera if self.subsegment.strip().casefold() != 'wholesale' else variables.cartera_ws
 
+    def calculate_charges(self, variables, income: Decimal, nrc: Decimal, opex: Decimal) -> dict[str, Decimal]:
+        taxable_income = income + nrc
+        fontic = variables.fontic * taxable_income
+        ica = variables.ica * taxable_income
+        cartera = (
+            self.get_commission_cartera(variables)
+            * taxable_income
+        )
+        gmf = variables.gmf * (opex + ica + fontic)
+        return {
+            "gmf": gmf,
+            "fontic": fontic,
+            "ica": ica,
+            "cartera": cartera
+        }
+
 @dataclass(kw_only=True)
 class MultiTelcoProject(Project):
     products: list[TelcoProject]
     def __post_init__(self):
-        self.initial_income = to_decimal(self.initial_income)
-        self.initial_capex = to_decimal(self.initial_capex)
         if not self.products:
             raise ValueError("El proyecto debe contener al menos un producto.")
-        if any(product.contract_time != self.contract_time for product in self.products):
-            raise ValueError("Todos los productos deben tener el mismo tiempo contractual.")
-        if any( product.initial_income != 0 or product.initial_capex != 0 for product in self.products):
-            raise ValueError("Los valores iniciales deben asignarse al proyecto global.")
+        if any(
+            product.contract_time != self.contract_time
+            for product in self.products
+        ):
+            raise ValueError(
+                "Todos los productos deben tener el mismo tiempo contractual."
+            )
+        if len({product.isDirect for product in self.products}) > 1:
+            raise ValueError(
+                "Todos los productos deben tener la misma modalidad de venta."
+            )
         
     @property
     def capacity_mbps(self):
         return sum(
             (product.capacity_mbps for product in self.products),
+            ZERO
+        )
+    
+    @property
+    def initial_capex(self):
+        return sum(
+            (product.initial_capex for product in self.products),
+            ZERO
+        )
+
+    @property
+    def initial_income(self):
+        return sum(
+            (product.initial_income for product in self.products),
             ZERO
         )
 
@@ -166,15 +200,11 @@ class MultiTelcoProject(Project):
 
         return result
 
-    def calculate_capex_breakdown(self, variables):
+    def calculate_capex_breakdown(self, variables, include_network_capex: bool = True):
         breakdown = self._aggregate_breakdowns([
-            product.calculate_capex_breakdown(variables)
+            product.calculate_capex_breakdown(variables, include_network_capex)
             for product in self.products
         ])
-        breakdown["initial_capex"] = (
-            breakdown.get("initial_capex", ZERO)
-            + self.initial_capex
-        )
         return breakdown
 
     def calculate_opex_breakdown(self, variables):
@@ -184,58 +214,79 @@ class MultiTelcoProject(Project):
         ])
 
     def calculate_monthly_income(self, variables, capex, opex):
-        total_income = ZERO
-        for product in self.products:
-            product_capex = sum(
-                product.calculate_capex_breakdown(variables).values(),
-                ZERO
-            )
-            product_opex = sum(
-                product.calculate_opex_breakdown(variables).values(),
-                ZERO
-            )
-            total_income += product.calculate_monthly_income(
-                variables,
-                product_capex,
-                product_opex
-            )
-        return total_income
+        return sum(
+        (
+            self._calculate_product_monthly_income(product, variables)
+            for product in self.products
+        ),
+        ZERO
+    )
 
-    def calculate_periodic_opex_breakdown(self, variables, monthly_income):
-        breakdowns = []
-        for product in self.products:
-            product_capex = sum(
-                product.calculate_capex_breakdown(variables).values(),
-                ZERO
-            )
-            product_opex = sum(
-                product.calculate_opex_breakdown(variables).values(),
-                ZERO
-            )
-            product_income = product.calculate_monthly_income(
-                variables,
-                product_capex,
-                product_opex
-            )
-            breakdowns.append(
-                product.calculate_periodic_opex_breakdown(
-                    variables,
-                    product_income
-                )
+    def calculate_charges(self, variables, income: Decimal, nrc: Decimal, opex: Decimal) -> dict[str, Decimal]:
+        taxable_income = income + nrc
+        fontic = variables.fontic * taxable_income
+        ica = variables.ica * taxable_income
+
+        # Distribuir el ingreso evaluado entre productos
+        # conservando la proporción de sus ingresos calculados.
+        product_incomes = [
+            (product, self._calculate_product_monthly_income(product, variables))
+            for product in self.products
+        ]
+
+        calculated_income = sum(
+            (product_income for _, product_income in product_incomes),
+            ZERO
+        )
+
+        if calculated_income > ZERO:
+            income_factor = income / calculated_income
+        elif income == ZERO:
+            income_factor = ZERO
+        else:
+            raise ValueError(
+                "No es posible distribuir el ingreso evaluado entre los productos."
             )
 
-        result = {}
+        cartera = ZERO
 
-        for breakdown in breakdowns:
-            for period, concepts in breakdown.items():
-                result.setdefault(period, {})
+        for product, product_income in product_incomes:
+            evaluated_product_income = product_income * income_factor
 
-                for concept, value in concepts.items():
-                    result[period][concept] = (
-                        result[period].get(concept, ZERO) + value
-                    )
+            cartera += (
+                product.get_commission_cartera(variables)
+                * (evaluated_product_income + product.initial_income)
+            )
 
-        return result
+        gmf = variables.gmf * (opex + ica + fontic)
+
+        return {
+            "gmf": gmf,
+            "fontic": fontic,
+            "ica": ica,
+            "cartera": cartera
+        }
+
+    def calculate_periodic_opex_breakdown(self, variables, monthly_income: Decimal, nrc: Decimal = ZERO):
+        commission_factor = self.products[0].get_commission_factor(variables)
+        fcv = monthly_income * Decimal(self.contract_time)
+        commission_total = (
+            fcv + nrc
+        ) * commission_factor
+        monthly_commission = commission_total / TWO
+        return {
+            1: {"commission": monthly_commission},
+            3: {"commission": monthly_commission}
+        }
+
+    def _calculate_product_monthly_income(self, product, variables):
+        product_capex = sum(product.calculate_capex_breakdown(variables).values(), ZERO)
+        product_opex = sum(product.calculate_opex_breakdown(variables).values(), ZERO)
+        return product.calculate_monthly_income(
+            variables,
+            product_capex,
+            product_opex
+        )
 
 @dataclass
 class ProjectEconomics:
@@ -262,12 +313,10 @@ class ProjectEconomicsBuilder:
             capex,
             opex
         )
-        periodic_opex_breakdown = (
-            project.calculate_periodic_opex_breakdown(
-                variables,
-                monthly_income,
-                project.initial_income
-            )
+        periodic_opex_breakdown = project.calculate_periodic_opex_breakdown(
+            variables,
+            monthly_income,
+            project.initial_income
         )
 
         return ProjectEconomics(
