@@ -35,12 +35,12 @@ class PricingRequestSerializer(serializers.Serializer):
         return value
 
     def validate(self, attrs):
-        if attrs["initial_income"] > 0 and attrs["initial_capex"] == 0:
-            raise serializers.ValidationError({
-                "initial_capex": (
-                    "Debe indicar el CAPEX inicial cuando "
-                    "se registra un ingreso inicial."
-                )
-            })
+        # if attrs["initial_income"] > 0 and attrs["initial_capex"] == 0:
+        #     raise serializers.ValidationError({
+        #         "initial_capex": (
+        #             "Debe indicar el CAPEX inicial cuando "
+        #             "se registra un ingreso inicial."
+        #         )
+        #     })
 
         return attrs

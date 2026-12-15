@@ -6,6 +6,8 @@ from .catalog import Subsegment, Capacity, ProductCatalog
 from .geography import Region, Municipality
 from .users import Area
 
+from decimal import Decimal
+
 
 class FinancialVariable(models.Model):
 
@@ -46,8 +48,6 @@ class FinancialVariable(models.Model):
         ]
     def __str__(self):
         return f'{self.area.name} - {self.name}'
-
-
 
 class ReferencePrice(models.Model):
 
@@ -109,25 +109,60 @@ class ReferencePrice(models.Model):
             f'{self.get_price_type_display()}'
         )
 
-class QuoteLog(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
-    municipality = models.ForeignKey(
-        Municipality,
+
+class QuoteServiceBase(models.Model):
+    product = models.ForeignKey(
+        ProductCatalog,
         on_delete=models.PROTECT
     )
     subsegment = models.ForeignKey(
         Subsegment,
-        on_delete=models.PROTECT,
-        related_name='quote_logs'
+        on_delete=models.PROTECT
     )
-    product = models.ForeignKey(
-        ProductCatalog,
-        on_delete=models.PROTECT,
-        related_name='quote_logs'
+    municipality = models.ForeignKey(
+        Municipality,
+        on_delete=models.PROTECT
     )
     capacity = models.DecimalField(
         max_digits=15,
         decimal_places=6
+    )
+    sensitivity = models.DecimalField(
+        max_digits=10,
+        decimal_places=4,
+        default=Decimal("1")
+    )
+    price_per_mbps = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        null=True,
+        blank=True
+    )
+    initial_income = models.DecimalField(
+        max_digits=20,
+        decimal_places=6,
+        default=Decimal("0")
+    )
+    initial_capex = models.DecimalField(
+        max_digits=20,
+        decimal_places=6,
+        default=Decimal("0")
+    )
+    is_direct = models.BooleanField(default=False)
+
+    class Meta:
+        abstract = True
+
+class QuoteLog(models.Model):
+    TYPE_CHOICES = [
+        ('INDIVIDUAL', 'Individual'),
+        ('GROUP', 'Grupal')
+    ]
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    type = models.CharField(
+        max_length=15,
+        choices=TYPE_CHOICES,
+        default='INDIVIDUAL'
     )
     contract_time = models.PositiveIntegerField()
     created_by = models.ForeignKey(
@@ -136,16 +171,6 @@ class QuoteLog(models.Model):
         related_name='quote_logs'
     )
     created_at = models.DateTimeField(auto_now_add=True)
-    suggested_price = models.ForeignKey(
-        EvaluationResult,
-        on_delete=models.PROTECT,
-        related_name='suggested_price_quotes',
-    )
-    floor_price = models.ForeignKey(
-        EvaluationResult,
-        on_delete=models.CASCADE,
-        related_name='floor_price_quotes',
-    )
     code = models.CharField(
         max_length=40,
         unique=True,
@@ -153,6 +178,49 @@ class QuoteLog(models.Model):
     )
     class Meta:
         ordering = ['-created_at']
+ 
+class IndividualQuote(QuoteServiceBase):
+    quote = models.OneToOneField(
+        QuoteLog,
+        on_delete=models.PROTECT,
+        related_name='individual'
+    )
+    suggested_price = models.ForeignKey(
+        EvaluationResult,
+        on_delete=models.PROTECT,
+        related_name='suggested_price_quotes',
+    )
+    floor_price = models.ForeignKey(
+        EvaluationResult,
+        on_delete=models.PROTECT,
+        related_name='floor_price_quotes',
+    )
+ 
+class GroupQuote(models.Model):
+    quote = models.OneToOneField(
+        QuoteLog,
+        on_delete=models.PROTECT,
+        related_name='group'
+    )
+    consolidated_result = models.ForeignKey(
+        EvaluationResult,
+        on_delete=models.PROTECT,
+        related_name='group_quotes'
+    )
+ 
+class GroupQuoteItem(QuoteServiceBase):
+    group = models.ForeignKey(
+        GroupQuote,
+        on_delete=models.PROTECT,
+        related_name='items'
+    )
+    result = models.ForeignKey(
+        EvaluationResult,
+        on_delete=models.PROTECT,
+        related_name='group_items'
+    )
+
+
 
 class QuoteSequence(models.Model):
     prefix = models.CharField(

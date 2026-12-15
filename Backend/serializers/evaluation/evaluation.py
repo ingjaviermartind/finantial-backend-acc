@@ -165,7 +165,7 @@ class TelcoProductInputSerializer(serializers.Serializer):
     sensitivity = serializers.DecimalField(
         max_digits=10,
         decimal_places=4,
-        default=1
+        default=Decimal("1")
     )
     price_per_mbps = serializers.DecimalField(
         max_digits=18,
@@ -174,19 +174,22 @@ class TelcoProductInputSerializer(serializers.Serializer):
         allow_null=True,
         default=None
     )
-
-class MultiProjectPricingRequestSerializer(serializers.Serializer):
-    contract_time = serializers.IntegerField(min_value=1)
     initial_capex = serializers.DecimalField(
         max_digits=20,
         decimal_places=6,
+        required=False,
         default=Decimal("0")
     )
     initial_income = serializers.DecimalField(
         max_digits=20,
         decimal_places=6,
+        required=False,
         default=Decimal("0")
     )
+
+
+class MultiProjectPricingRequestSerializer(serializers.Serializer):
+    contract_time = serializers.IntegerField(min_value=1)
     products = TelcoProductInputSerializer(
         many=True,
         allow_empty=False

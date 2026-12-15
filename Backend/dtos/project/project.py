@@ -8,7 +8,7 @@ class Project(ABC):
     contract_time: int
 
     @abstractmethod
-    def calculate_capex_breakdown(self,variables, include_network_capex: bool = True) -> dict[str, Decimal]:
+    def calculate_capex_breakdown(self,variables) -> dict[str, Decimal]:
         raise NotImplementedError
 
     @abstractmethod
@@ -45,9 +45,9 @@ class TelcoProject(Project):
         self.sensitivity = to_decimal(self.sensitivity)
         self.price_per_mbps = to_decimal(self.price_per_mbps) if self.price_per_mbps is not None else None
 
-    def calculate_capex_breakdown(self, variables, include_network_capex: bool = True):
+    def calculate_capex_breakdown(self, variables):
         web_capex = ZERO
-        if include_network_capex and self.initial_capex == ZERO:
+        if self.initial_capex == ZERO:
             web_capex = (
                 self.capacity_mbps
                 * self.contract_time
@@ -200,9 +200,9 @@ class MultiTelcoProject(Project):
 
         return result
 
-    def calculate_capex_breakdown(self, variables, include_network_capex: bool = True):
+    def calculate_capex_breakdown(self, variables):
         breakdown = self._aggregate_breakdowns([
-            product.calculate_capex_breakdown(variables, include_network_capex)
+            product.calculate_capex_breakdown(variables)
             for product in self.products
         ])
         return breakdown
