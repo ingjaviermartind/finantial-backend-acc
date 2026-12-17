@@ -1,4 +1,6 @@
 from rest_framework import serializers
+from Backend.models import Municipality, ProductCatalog, Subsegment
+
 from decimal import Decimal
 
 class CashFlowPeriodSerializer(serializers.Serializer):
@@ -154,6 +156,18 @@ class PricingRecommendationDetailedSerializer(PricingRecommendationSummarySerial
 
 
 class TelcoProductInputSerializer(serializers.Serializer):
+    municipality_id = serializers.PrimaryKeyRelatedField(
+        source='municipality_obj',
+        queryset=Municipality.objects.all()
+    )
+    product_id = serializers.PrimaryKeyRelatedField(
+        source='product_obj',
+        queryset=ProductCatalog.objects.all()
+    )
+    subsegment_id = serializers.PrimaryKeyRelatedField(
+        source='subsegment_obj',
+        queryset=Subsegment.objects.all()
+    )
     capacity_mbps = serializers.DecimalField(
         max_digits=15,
         decimal_places=6,
@@ -186,6 +200,7 @@ class TelcoProductInputSerializer(serializers.Serializer):
         required=False,
         default=Decimal("0")
     )
+    is_direct = serializers.BooleanField(default=False)
 
 
 class MultiProjectPricingRequestSerializer(serializers.Serializer):

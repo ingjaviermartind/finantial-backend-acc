@@ -11,12 +11,13 @@ from django.db.models import Exists, OuterRef
 from django_filters.rest_framework import DjangoFilterBackend
 
 from Backend.filters import MunicipalityFilter, QuoteFilter
-from Backend.models import Municipality, Department, ProductCatalog, Subsegment, QuoteLog
+from Backend.models import Municipality, Department, ProductCatalog, Subsegment, QuoteLog, GroupQuoteItem
 from Backend.serializers import MunicipalitySerializer, DepartmentSerializer, ProductCatalogSerializer, SubsegmentSerializer, QuoteSerializer
 from Backend.permissions import can_view_detailed_results
 
 from Backend.serializers import QuoteUserSerializer
 
+from django.db.models import Prefetch
 
 class DepartmentViewSet(ModelViewSet):
     authentication_classes = [JWTAuthentication]
@@ -58,23 +59,51 @@ class SubsegmentViewSet(ReadOnlyModelViewSet):
 class QuoteViewSet(ReadOnlyModelViewSet):
     authentication_classes = [JWTAuthentication]
     serializer_class = QuoteSerializer
-    # permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend]
     filterset_class = QuoteFilter
-
     def get_queryset(self):
-        queryset = (
-            QuoteLog.objects
+        print("\n========== QUOTE VIEWSET DEBUG ==========")
+        print("USER:", self.request.user)
+        print("USER ID:", self.request.user.id)
+        print("QUERY PARAMS:", self.request.query_params.dict())
+        print("DATE FROM:", self.request.query_params.get('date_from'))
+        print("DATE TO:", self.request.query_params.get('date_to'))
+        print("CODE:", self.request.query_params.get('code'))
+        group_items_queryset = (
+            GroupQuoteItem.objects
             .select_related(
                 'municipality',
                 'municipality__department',
-                'subsegment',
                 'product',
+                'subsegment',
+                'result',
+                'result__financial_cashflow',
+            )
+        )
+        queryset = (
+            QuoteLog.objects
+            .select_related(
                 'created_by',
-                'suggested_price',
-                'floor_price',
-                'suggested_price__financial_cashflow',
-                'floor_price__financial_cashflow',
+                # Cotización individual
+                'individual',
+                'individual__municipality',
+                'individual__municipality__department',
+                'individual__product',
+                'individual__subsegment',
+                'individual__suggested_price',
+                'individual__suggested_price__financial_cashflow',
+                'individual__floor_price',
+                'individual__floor_price__financial_cashflow',
+                # Cotización grupal
+                'group',
+                'group__consolidated_result',
+                'group__consolidated_result__financial_cashflow',
+            )
+            .prefetch_related(
+                Prefetch(
+                    'group__items',
+                    queryset=group_items_queryset
+                )
             )
             .order_by('-created_at')
         )

@@ -152,14 +152,14 @@ class PricingViewSet(viewsets.ViewSet):
             prj,
             area
         )
-        # QuoteLogService.create(
-        #     result=result,
-        #     municipality=municipality,
-        #     product=product,
-        #     subsegment=subsegment,
-        #     project=prj,
-        #     user=request.user
-        # )
+        quote = QuoteLogService.create_individual(
+            result=result,
+            municipality=municipality,
+            product=product,
+            subsegment=subsegment,
+            project=prj,
+            user=request.user
+        )
         response_data = self.enrich_recommendation(
             asdict(result),
             prj.capacity_mbps
@@ -243,31 +243,37 @@ class PricingViewSet(viewsets.ViewSet):
     def evaluate_group(self, request):
         # print("\n========== REQUEST RECIBIDO ==========")
         # print(request.data)
-
         serializer = MultiProjectPricingRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-
+        products = []
+        product_details = []
         # for i, item in enumerate(data['products'], start=1):
         #     print(f"\n--- SERVICIO {i} ---")
         #     print(f"Capacidad: {item['capacity_mbps']}")
         #     print(f"Initial income: {item.get('initial_income')}")
         #     print(f"Initial capex: {item.get('initial_capex')}")
         #     print(f"Precio Mbps: {item.get('price_per_mbps')}")
-
-        products = [
-            TelcoProject(
-                contract_time=data['contract_time'],
-                capacity_mbps=item['capacity_mbps'],
-                product_type=item['product_type'],
-                product=item['product'],
-                subsegment=item['subsegment'],
-                price_per_mbps=item.get("price_per_mbps"),
-                initial_capex=item.get('initial_capex'),
-                initial_income=item.get('initial_income')
+        for item in data['products']:
+            products.append(
+                TelcoProject(
+                    contract_time=data['contract_time'],
+                    capacity_mbps=item['capacity_mbps'],
+                    product_type=item['product_type'],
+                    product=item['product'],
+                    subsegment=item['subsegment'],
+                    sensitivity=item['sensitivity'],
+                    price_per_mbps=item['price_per_mbps'],
+                    initial_capex=item['initial_capex'],
+                    initial_income=item['initial_income'],
+                    isDirect=item['is_direct']
+                )
             )
-            for item in data['products']
-        ]
+            product_details.append({
+                'municipality': item['municipality_obj'],
+                'product': item['product_obj'],
+                'subsegment': item['subsegment_obj'],
+            })
         project = MultiTelcoProject(
             contract_time=data['contract_time'],
             products=products
@@ -276,6 +282,12 @@ class PricingViewSet(viewsets.ViewSet):
         result = PricingService.evaluate_group(
             project,
             area
+        )
+        quote = QuoteLogService.create_group(
+            result=result,
+            project=project,
+            product_details=product_details,
+            user=request.user
         )
         response_data = asdict(result)
         response_data = self.enrich_group_evaluation(
@@ -308,3 +320,6 @@ class PricingViewSet(viewsets.ViewSet):
         if can_view_detailed_results(self.request.user):
             return GroupEvaluationDetailedSerializer
         return GroupEvaluationSummarySerializer
+#
+# EOF
+#

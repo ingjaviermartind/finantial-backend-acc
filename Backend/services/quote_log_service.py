@@ -8,36 +8,37 @@ class QuoteLogService:
     @staticmethod
     def _save_evaluation(result_dto):
         if result_dto.financial_cashflow is None:
-            raise ValueError(
-                "La evaluación no contiene información del flujo de caja."
-            )
+            raise ValueError("La evaluación no contiene información del flujo de caja.")
         evaluation = models.EvaluationResult.from_dto(result_dto)
         evaluation.save()
-        financial_cashflow = models.FinancialCashFlow.from_dto(
+        cashflow = models.FinancialCashFlow.from_dto(
             evaluation=evaluation,
             dto=result_dto.financial_cashflow
         )
-        financial_cashflow.save()
+        cashflow.save()
         return evaluation
 
     @staticmethod
-    def _generate_code(prefix : str):
+    def _generate_code(prefix):
         sequence = (
             models.QuoteSequence.objects
             .select_for_update()
             .get(prefix=prefix)
         )
-
         sequence.last_number += 1
         sequence.save(update_fields=['last_number'])
-
         return f'{prefix}-{sequence.last_number:04d}'
 
     @staticmethod
     def _create_quote_log(contract_time, user, quote_type):
-        prefix = 'COI' if quote_type == 'INDIVIDUAL' else 'COG'
+        prefixes = {
+            'INDIVIDUAL': 'COI',
+            'GROUP': 'COG'
+        }
+        prefix = prefixes[quote_type]
+        code = QuoteLogService._generate_code(prefix)
         return models.QuoteLog.objects.create(
-            code=QuoteLogService._generate_code(prefix),
+            code=code,
             type=quote_type,
             contract_time=contract_time,
             created_by=user
@@ -74,14 +75,17 @@ class QuoteLogService:
     
     @staticmethod
     @transaction.atomic
-    def create_group(
-        result,
-        project,
-        user
-    ):
-        # 1. Guardar evaluación consolidada
-        consolidated = QuoteLogService._save_evaluation(result)
-        # 2. Crear registro principal
+    def create_group(result, project, product_details, user):
+        if result.products is None:
+            raise ValueError("La evaluación grupal no contiene resultados individuales.")
+        if not (len(project.products) == len(result.products) == len(product_details)):
+            raise ValueError(
+                "La cantidad de proyectos, resultados y detalles comerciales "
+                "no coincide."
+            )
+        # 1. Guardar evaluación consolidada y su flujo de caja
+        consolidated_result = QuoteLogService._save_evaluation(result)
+        # 2. Crear cabecera de cotización
         quote = QuoteLogService._create_quote_log(
             contract_time=project.contract_time,
             user=user,
@@ -90,36 +94,31 @@ class QuoteLogService:
         # 3. Crear detalle grupal
         group = models.GroupQuote.objects.create(
             quote=quote,
-            consolidated_result=consolidated
+            consolidated_result=consolidated_result
         )
-        # 4. Guardar evaluaciones individuales y sus productos
-        items = []
-        if len(project.products) != len(result.products):
-            raise ValueError(
-                "La cantidad de productos del proyecto no coincide "
-                "con la cantidad de resultados de la evaluación."
-            )
-        for product, product_result in zip(
+        # 4. Guardar cada sede y su evaluación individual
+        for product, product_result, details in zip(
             project.products,
-            result.products
+            result.products,
+            product_details,
+            strict=True
         ):
-            evaluation = QuoteLogService._save_evaluation(
-                product_result
+            evaluation = QuoteLogService._save_evaluation(product_result)
+            models.GroupQuoteItem.objects.create(
+                group=group,
+                result=evaluation,
+                municipality=details['municipality'],
+                product=details['product'],
+                subsegment=details['subsegment'],
+                capacity=product.capacity_mbps,
+                sensitivity=product.sensitivity,
+                price_per_mbps=product.price_per_mbps,
+                initial_income=product.initial_income,
+                initial_capex=product.initial_capex,
+                is_direct=product.isDirect
             )
-            items.append(
-                models.GroupQuoteItem(
-                    group=group,
-                    result=evaluation,
-                    product=product.product,
-                    subsegment=product.subsegment,
-                    municipality=product.municipality,
-                    capacity=product.capacity_mbps,
-                    sensitivity=product.sensitivity,
-                    price_per_mbps=product.price_per_mbps,
-                    initial_income=product.initial_income,
-                    initial_capex=product.initial_capex,
-                    is_direct=product.is_direct
-                )
-            )
-        models.GroupQuoteItem.objects.bulk_create(items)
         return quote
+
+#
+# EOF
+#
